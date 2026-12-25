@@ -1,33 +1,21 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>APCS Python 程式識讀練習系統</title>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
+<meta charset="utf-8">
+<title>程式識讀模擬測驗</title>
+<meta name="claude:search" content="Python 程式識讀的線上練習與模擬測驗。練習區有一般、困難、複雜三份題本，每題附解說和可以逐步執行的 Python 直譯器；測驗區有混合三種難度的模擬測驗和單一難度題本，隨機抽 30 題倒數計時，可下載作答紀錄；複習區載入紀錄後還原作答或重新練習。白底、淺藍橫條的考試系統畫面。又名 APCS 程式識讀練習、模擬考、mock exam、quiz。">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
 </head>
-<body class="home-body">
-    <div class="navbar">
-        <div class="nav-container">
-            <span class="nav-title">APCS Python 程式識讀練習系統</span>
-        </div>
-    </div>
-
-    <div class="mode-container">
-        <a href="practice.html" class="mode-card">
-            <div class="mode-text">練習模式</div>
-        </a>
-
-        <a href="javascript:void(0)" onclick="checkQuizProgress(event)" class="mode-card">
-            <div class="mode-text">刷題模式</div>
-        </a>
-    </div>
-
-    <div class="footer">
-        題目來源 | <a href="https://drive.google.com/file/d/1VXEr7909VMTzNNOJS0XS1kVRkTxfe9zs/view" target="_blank">APCS Python 程式識讀 125 題 (吳邦一教授)</a>
-    </div>
-
-    <script src="script.js"></script>
+<body>
+<header id="top"><strong>程式識讀模擬測驗</strong>
+<nav id="nav" aria-label="主選單"><button data-go="home">首頁</button><button data-go="practice">練習</button><button data-go="test">測驗</button><button data-go="review">複習</button></nav></header>
+<main id="view" tabindex="-1"><p class="wait">載入中</p></main>
+<footer id="bar"><span id="who"><i></i><b></b></span><span id="clock"></span></footer>
+<script src="settings.js"></script>
+<script src="questions.js"></script>
+<script src="record.js"></script>
+<script src="runner.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
