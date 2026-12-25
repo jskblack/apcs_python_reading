@@ -1,1 +1,8 @@
-// 把 Firebase 主控台「專案設定」裡的 firebaseConfig 整段貼在這一行下面，存檔後評價和審題後台就會啟用
+const firebaseConfig = {
+  apiKey: "AIzaSyB-zJfQTGdwlzvEkcK0q_W1Nao-M9M2i3I",
+  authDomain: "apcs-reading-simulator.firebaseapp.com",
+  projectId: "apcs-reading-simulator",
+  storageBucket: "apcs-reading-simulator.firebasestorage.app",
+  messagingSenderId: "64083538360",
+  appId: "1:64083538360:web:1fa78363636af051f69f4d"
+};
