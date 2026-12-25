@@ -143,6 +143,7 @@ function mount(el, { code, stdin = "" }) {
       const text = src.value, r = await run(text, inp.value, want);
       state.textContent = "";
       want && r.steps.length ? stepper(box, text, r) : (box.innerHTML = result(r));
+      box.scrollIntoView?.({ block: "nearest" });
     } catch { state.textContent = "Python 載入失敗，請檢查網路後重試"; }
     btns.forEach((b) => { b.disabled = false; });
   };

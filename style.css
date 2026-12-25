@@ -99,6 +99,7 @@ summary span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowra
 .ok{color:var(--ok);font-weight:700}.no{color:var(--no);font-weight:700}
 .body{padding:4px 4px 22px}
 .done li{padding:6px 8px}.done li.right{background:#dcf1e4}.done li.wrong{background:#fbe1de}
+.done+.btns{margin-top:20px}
 .done li em{grid-column:2;font-style:normal;font-size:14px}
 .why{margin-top:14px;padding:4px 16px 14px;background:var(--soft);overflow-wrap:anywhere}
 .why p{white-space:pre-wrap}.why .from{font-size:14px;margin-top:14px}
