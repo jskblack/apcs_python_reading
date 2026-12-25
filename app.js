@@ -6,6 +6,8 @@ const L = "ABCDE", KEY = "reading-mock-v2", PAST = "reading-mock-past", DONE = "
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
+// 評價功能要連到 Firebase 才會出現
+const cloud = typeof Cloud === "undefined" ? { on: false } : Cloud;
 const byId = Object.fromEntries(QUESTIONS.map((q) => [q.id, q]));
 const pool = (lv) => (lv === MOCK.id ? QUESTIONS : QUESTIONS.filter((q) => q.level === lv));
 const PAPERS = [MOCK, ...LEVELS], level = (id) => PAPERS.find((l) => l.id === id);
@@ -58,6 +60,7 @@ const marked = (q, a) => `<ol class="opts done">${q.options.map((o, i) => {
 const explain = (q) => `${q.topic ? `<h3>考點</h3><p>${esc(q.topic)}</p>` : ""}
   <h3>解法</h3><p>${q.explanation ? esc(q.explanation) : "尚無解說"}</p>
   ${q.note ? `<h3>注意</h3><p>${esc(q.note)}</p>` : ""}`;
+const score = (avg, id) => (avg[id] ? `評價 ${avg[id]}` : "");
 const mountRunner = (el, q) => Runner.mount(el, { code: q.run || q.code, stdin: q.input || "" });
 const levelCards = (name, list, now, extra) => list.map((l) => `<label><input type="radio" name="${name}" value="${l.id}" ${l.id === now ? "checked" : ""}><b>${esc(l.name)}</b><small>${extra(l)}</small></label>`).join("");
 
@@ -93,6 +96,8 @@ const screens = {
     const D = S.drill;
     if (!D) return go("practice");
     const n = D.qs.length;
+    let avg = {};
+    if (D.review && cloud.on) cloud.averages(D.qs).then((a) => { avg = a; const el = $("#tell .avg"); if (el && S.drill === D) el.textContent = score(avg, D.qs[D.at]); }).catch(() => {});
     view.innerHTML = `<div class="drill"><div class="dhead"><h1></h1><select id="jump" aria-label="快速跳題"></select>
       <div class="btns"><button id="prev">上一題</button><button id="next">下一題</button><button id="all">題目總覽</button></div></div>
       <div class="two"><section class="q" id="ask"></section><section id="tell" aria-live="polite"></section></div></div>`;
@@ -104,7 +109,7 @@ const screens = {
       $("#jump").value = D.at; $("#prev").disabled = D.at === 0; $("#next").textContent = D.at === n - 1 ? "完成練習" : "下一題";
       if (a) {
         $("#ask").innerHTML = groupNote(D.qs, D.at) + body(q) + marked(q, a) + `<p class="btns"><button id="redo">重做這題</button></p>`;
-        $("#tell").innerHTML = `<h2 class="${a === q.answer ? "ok" : "no"}">${a === q.answer ? "答對了" : a === "-" ? `正確答案是 (${q.answer})` : `答錯了，正確答案是 (${q.answer})`}</h2><div class="why">${explain(q)}</div><h2>Python 直譯器</h2><div id="run"></div>`;
+        $("#tell").innerHTML = `<h2 class="${a === q.answer ? "ok" : "no"}">${a === q.answer ? "答對了" : a === "-" ? `正確答案是 (${q.answer})` : `答錯了，正確答案是 (${q.answer})`}<span class="avg">${score(avg, id)}</span></h2><div class="why">${explain(q)}</div><h2>Python 直譯器</h2><div id="run"></div>`;
         mountRunner($("#run"), q);
         $("#redo").onclick = () => { delete D.ans[id]; keep(); show(); };
       } else {
@@ -234,23 +239,26 @@ const screens = {
       <div class="tools"><h2>逐題檢討</h2><button id="only" aria-pressed="false">只看答錯和未作答</button></div>
       <div id="list">${R.qs.map((id, i) => {
         const q = byId[id], a = R.ans[i], ok = a === q.answer;
-        return `<details class="${ok ? "good" : ""}" data-i="${i}"><summary><span>第${i + 1}題</span><span class="${ok ? "ok" : "no"}">${ok ? "答對" : a ? "答錯" : "未作答"}</span><span>${esc(q.topic || q.stem.split("\n")[0])}</span></summary><div class="body"></div></details>`;
+        return `<details class="${ok ? "good" : ""}" data-i="${i}"><summary><span>第${i + 1}題</span><span class="${ok ? "ok" : "no"}">${ok ? "答對" : a ? "答錯" : "未作答"}</span><span>${esc(q.topic || q.stem.split("\n")[0])}</span><span class="avg">${R.rated?.[i] ? `已評 ${esc(R.rated[i])}` : ""}</span></summary><div class="body"></div></details>`;
       }).join("")}</div></div>`;
     noteText = "";
     view.querySelectorAll("details").forEach((d) => {
       d.ontoggle = () => {
         const box = d.querySelector(".body"), i = +d.dataset.i, q = byId[R.qs[i]];
         if (!d.open || box.innerHTML) return;
-        box.innerHTML = `<div class="q">${groupNote(R.qs, i)}${body(q)}${marked(q, R.ans[i])}</div><div class="why">${explain(q)}</div><p class="btns"><button class="torun">Python 直譯器</button></p><div class="slot"></div>`;
+        box.innerHTML = `<div class="q">${groupNote(R.qs, i)}${body(q)}${marked(q, R.ans[i])}</div><div class="why">${explain(q)}</div>${R.open && R.ans[i] && cloud.on ? `<form class="rate"></form>` : ""}<p class="btns"><button class="torun">Python 直譯器</button></p><div class="slot"></div>`;
+        if (box.querySelector(".rate")) rating(d, R, i);
         box.querySelector(".torun").onclick = (e) => { e.target.parentNode.remove(); mountRunner(box.querySelector(".slot"), q); };
       };
     });
+    // 剛考完可以評價；從複習打開的紀錄只顯示平均分
+    if (!R.open && cloud.on) cloud.averages(R.qs).then((a) => view.querySelectorAll("details").forEach((d) => { if (S.rec === R) d.querySelector(".avg").textContent = score(a, R.qs[+d.dataset.i]); })).catch(() => {});
     $("#only").onclick = (e) => {
       const on = e.target.getAttribute("aria-pressed") !== "true";
       e.target.setAttribute("aria-pressed", on); e.target.textContent = on ? "看全部題目" : "只看答錯和未作答";
       view.querySelectorAll("details.good").forEach((d) => { d.hidden = on; });
     };
-    const again = (qs, t) => { S.drill = { title: `複習：${lvName(R.level)}${t}`, qs, ans: {}, at: 0 }; go("drill"); };
+    const again = (qs, t) => { S.drill = { title: `複習：${lvName(R.level)}${t}`, qs, ans: {}, at: 0, review: true }; go("drill"); };
     $("#redo").onclick = () => again(redo, "（答錯和未作答）");
     $("#redoall").onclick = () => again([...R.qs], "");
     $("#save").onclick = () => download(R, r);
@@ -277,6 +285,27 @@ const screens = {
   },
 };
 
+// 測驗後的題目評價：1 到 5 分，選 1 分時可以填原因。送出後不能修改
+function rating(d, R, i) {
+  const f = d.querySelector(".rate"), tag = d.querySelector(".avg");
+  if (R.rated?.[i]) { f.innerHTML = `<p role="status">已送出評價</p>`; return; }
+  f.innerHTML = `<fieldset><legend>題目評價</legend><span>很差</span>${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="s" value="${n}">${n}</label>`).join("")}<span>很好</span></fieldset>
+    <label class="bad" hidden>原因（選填）<textarea rows="2" maxlength="300"></textarea></label>
+    <p class="btns"><button disabled>送出評價</button><span role="status"></span></p>`;
+  const why = f.querySelector("textarea"), btn = f.querySelector("button"), say = f.querySelector("[role=status]");
+  f.onchange = () => { btn.disabled = !f.elements.s.value; f.querySelector(".bad").hidden = f.elements.s.value !== "1"; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const n = +f.elements.s.value; if (!n || btn.disabled) return;
+    const parts = [...f.elements]; parts.forEach((x) => { x.disabled = true; }); say.textContent = "送出中";
+    try {
+      await cloud.rate(R.qs[i], n, why.value.trim());
+      (R.rated ||= {})[i] = n; if (S.rec === R) keep();
+      tag.textContent = `已評 ${n}`; f.innerHTML = `<p role="status">已送出評價</p>`;
+    } catch { parts.forEach((x) => { x.disabled = false; }); say.textContent = "送出失敗，請重試"; }
+  };
+}
+
 function grade(R) {
   const n = R.qs.length, ok = R.qs.filter((id, i) => R.ans[i] === byId[id].answer).length;
   return { n, ok, score: Math.floor((ok * 100) / n) };
@@ -285,6 +314,7 @@ function grade(R) {
 function finish() {
   S.rec = { name: S.name.trim(), num: S.num, level: S.paper, start: S.start, done: Math.min(Date.now(), S.end), qs: S.qs, ans: S.ans };
   save(PAST, [{ t: S.rec.done, book: lvName(S.paper), ...grade(S.rec), rec: S.rec }, ...read(PAST, [])].slice(0, 30));
+  S.rec = { ...S.rec, open: true };
   go("over");
 }
 

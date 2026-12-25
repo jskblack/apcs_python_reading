@@ -1,0 +1,46 @@
+header .btns button{min-height:40px;padding:6px 18px}
+.admin{display:grid;grid-template-columns:300px minmax(0,1fr);overflow:hidden}
+aside{display:flex;flex-direction:column;border-right:1px solid var(--line);overflow:hidden}
+.filters{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.filters label{flex:1}
+.filters select{width:100%;min-height:44px;padding:4px 8px;border:1px solid #9aa5aa;border-radius:3px;background:#fff;font-size:16px}
+.find{padding:8px 12px 10px;font-size:14px;border-bottom:1px solid var(--line)}.find input{display:block;width:100%;min-height:44px;padding:4px 10px;border:1px solid #9aa5aa;border-radius:3px;font-size:16px}
+#list{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+#list button{display:block;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 12px;line-height:1.4;font-size:15px}
+#list button:hover{background:#f0f7fa}
+#list [aria-current]{background:#e4f3f8}
+#list small{display:block;font-size:13px;color:#4b585e}
+#list p{padding:16px 12px}
+#one{overflow:auto;padding:16px 24px 40px;display:flex;flex-direction:column}
+#one>*{flex:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
+.bar h1{font-size:20px;flex:1 1 9em}
+.act{position:sticky;top:-16px;background:#fff;padding:8px 0;border-bottom:1px solid var(--line);z-index:1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.act button{padding-inline:16px}
+.act .yes{background:#0b6b3a;color:#fff;border-color:#0b6b3a}.act .yes:hover:not(:disabled){background:#095a31}
+.act .yes:disabled{background:#eceeef;color:#7b8589;border-color:#d3d8da}
+.act span{font-size:14px}
+.warn{background:#fff3b8;padding:10px 14px;margin-bottom:12px}
+.tag{font-size:14px;padding:2px 10px;border-radius:3px;background:#e9ecee}
+.tag.approved{background:#dcf1e4}.tag.rejected{background:#fbe1de}.tag.removed{background:#d9dde0}.tag.pending{background:#fff3b8}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px;align-items:start}
+.form{display:grid;gap:12px}
+.form label{display:block;font-size:14px}
+.form textarea,.form input,.form select,.memo textarea{display:block;width:100%;padding:8px;border:1px solid #9aa5aa;border-radius:3px;font-size:16px;line-height:1.5;background:#fff;resize:vertical}
+.form .mono{font-family:var(--mono)}
+.trio{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.memo{display:block;font-size:14px;margin:18px 0}
+dialog{max-width:560px;width:calc(100% - 32px);border:1px solid #9aa5aa;border-radius:4px;padding:22px 24px;color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.35)}
+dialog h2{margin-bottom:8px}dialog ol{padding-left:1.4em}dialog .btns{margin-top:16px}#dmsg{min-height:1.6em;margin-top:8px;font-size:14px}
+#isay{margin-top:12px;min-height:1.6em}#ibad{margin:6px 0 0;padding-left:1.3em;max-height:30vh;overflow:auto;font-size:14px}
+#one>.wait{margin:auto;text-align:center;max-width:30em}
+@media(max-width:1100px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.admin{display:block;overflow:auto}aside{border-right:0;border-bottom:1px solid var(--line)}#list{max-height:34vh}#one{overflow:visible;padding:14px 16px 40px}.act{top:0}}
+
+.admin.shut{display:block}.admin.shut aside{display:none}.admin.shut #one{height:100%;align-items:center;justify-content:center;gap:18px}.admin.shut #one .wait{margin:0}
+#rated{margin:20px 0}.big{font-size:28px}
+.bars{list-style:none;margin:8px 0 0;padding:0;max-width:460px;font-size:14px;font-variant-numeric:tabular-nums}
+.bars li{display:grid;grid-template-columns:3em minmax(0,1fr) 4em;gap:10px;align-items:center;min-height:26px}
+.bars i{height:12px;background:#e9ecee;border-radius:2px;overflow:hidden}.bars u{display:block;height:100%;background:#4aa3bf}
+.whys{list-style:none;margin:4px 0 0;padding:0;max-height:320px;overflow:auto}.whys li{padding:8px 0;border-bottom:1px solid var(--line)}.whys p{white-space:pre-wrap;overflow-wrap:anywhere}.whys small{font-size:13px;color:#4b585e}

@@ -1,0 +1,51 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    // 可以登入後台的 Google 帳號，要多人審題就用逗號隔開
+    function admin() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email in ['換成你的帳號@gmail.com'];
+    }
+
+    // 審題資料：只有後台能讀寫
+    match /review/{id} {
+      allow read, write: if admin();
+    }
+
+    // 學生網站使用的題庫：所有人能讀，只有後台能更新
+    match /site/bank {
+      allow read: if true;
+      allow write: if admin();
+    }
+
+    // 每一筆評價：匿名送出，送出後只有後台能讀，不能修改
+    match /ratings/{id} {
+      allow read, delete: if admin();
+      allow create: if id.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.data.keys().hasOnly(['q', 'score', 'why', 'at'])
+        && request.resource.data.keys().hasAll(['q', 'score', 'at'])
+        && request.resource.data.q is string && request.resource.data.q.matches('^[A-Za-z0-9_-]{1,40}$')
+        && request.resource.data.score is int && request.resource.data.score >= 1 && request.resource.data.score <= 5
+        && (!('why' in request.resource.data) || (request.resource.data.score == 1
+          && request.resource.data.why is string && request.resource.data.why.size() <= 300))
+        && request.resource.data.at == request.time
+        && getAfter(/databases/$(db)/documents/stats/$(request.resource.data.q)).data.last == id;
+    }
+
+    // 每題的評價人數 n 和總分 s：所有人能讀，只能跟著一筆新評價一起加上去
+    match /stats/{q} {
+      allow read: if true;
+      allow create: if counted(q, 0, 0);
+      allow update: if counted(q, resource.data.n, resource.data.s);
+      function counted(q, n, s) {
+        let now = request.resource.data;
+        let path = /databases/$(db)/documents/ratings/$(now.last);
+        return now.keys().hasOnly(['n', 's', 'last']) && now.last is string
+          && !exists(path) && existsAfter(path)
+          && getAfter(path).data.q == q
+          && now.n == n + 1 && now.s == s + getAfter(path).data.score;
+      }
+    }
+  }
+}

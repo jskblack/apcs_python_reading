@@ -93,9 +93,9 @@ pre{margin:16px 0;font:17px/1.55 var(--mono);overflow-x:auto;white-space:pre}
 .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:26px 0 8px}
 .tools h2{flex:1 1 8em}
 details{border-bottom:1px solid var(--line)}
-summary{display:grid;grid-template-columns:4.6em 5em minmax(0,1fr);gap:10px;align-items:center;min-height:46px;padding:6px 4px;cursor:pointer;list-style:none}
+summary{display:grid;grid-template-columns:4.6em 5em minmax(0,1fr) auto;gap:10px;align-items:center;min-height:46px;padding:6px 4px;cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
-summary span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+summary span:nth-child(3){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
 .ok{color:var(--ok);font-weight:700}.no{color:var(--no);font-weight:700}
 .body{padding:4px 4px 22px}
 .done li{padding:6px 8px}.done li.right{background:#dcf1e4}.done li.wrong{background:#fbe1de}
@@ -103,6 +103,14 @@ summary span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowra
 .done li em{grid-column:2;font-style:normal;font-size:14px}
 .why{margin-top:14px;padding:4px 16px 14px;background:var(--soft);overflow-wrap:anywhere}
 .why p{white-space:pre-wrap}.why .from{font-size:14px;margin-top:14px}
+.avg{font-size:14px;font-weight:400;color:var(--ink);white-space:nowrap}h2 .avg{margin-left:14px}
+.rate{margin-top:16px}.rate+.btns{margin-top:22px}
+.rate fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.rate legend{font-weight:700;padding:0}.rate fieldset span{font-size:14px}
+.rate fieldset label{display:flex;align-items:center;gap:6px;min-height:44px;font-size:18px;cursor:pointer}
+.rate .bad{display:block;font-size:14px;margin-bottom:10px}
+.rate textarea{display:block;width:100%;max-width:640px;font:inherit;font-size:16px;padding:8px;border:1px solid #9aa5aa;border-radius:3px;resize:vertical}
+.rate .btns{align-items:center;font-size:14px}.rate .btns button{font-size:16px}
 .tip2{font-size:14px;margin-top:8px}
 .raw{width:100%;margin-top:10px;font:14px/1.5 var(--mono)}
 
@@ -182,5 +190,5 @@ button.link:hover:not(:disabled){background:none}
  .rule label{grid-template-columns:20px minmax(0,1fr)}
  .q p,.opts{font-size:17px}pre{font-size:15px}
  .score{gap:6px 20px}.score .big{font-size:52px}
- summary{grid-template-columns:4em 4.4em minmax(0,1fr)}
+ summary{grid-template-columns:4em 4.4em minmax(0,1fr) auto}
 }

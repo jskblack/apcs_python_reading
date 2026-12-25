@@ -1,0 +1,62 @@
+// 連線 Firebase：讀取後台更新的題庫、送出匿名評價、讀取平均分
+// 沒有填 firebase-config.js 或連不上時，網站照常使用 questions.js 裡的題庫，只是沒有評價
+const Cloud = (() => {
+const BANK = "reading-mock-bank", LIVE = ["login", "rules", "exam", "confirm", "over"];
+let root = "", key = "", host = "https://firestore.googleapis.com";
+const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+
+async function call(path, body, ms = 10000) {
+  const r = await fetch(`${host}/v1/${root}${path}${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(key)}`, {
+    signal: AbortSignal.timeout(ms), ...(body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  });
+  if (!r.ok) throw Object.assign(new Error(`連線失敗 ${r.status}`), { status: r.status });
+  return r.json();
+}
+
+// 讀設定檔的文字，不管貼上的是哪一種寫法都能用
+async function config() {
+  if (!/^http/.test(document.baseURI)) return null;
+  const r = await fetch("firebase-config.js", { cache: "no-cache" });
+  if (!r.ok) return null;
+  const text = (await r.text()).replace(/^\s*\/\/.*$/gm, "");
+  return Object.fromEntries([...text.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']*)["']/g)].map((m) => [m[1], m[2]]));
+}
+
+const useBank = (qs) => { if (Array.isArray(qs) && qs.length) QUESTIONS.splice(0, QUESTIONS.length, ...qs); };
+async function start() {
+  try {
+    const c = await config();
+    if (!c?.projectId || !c.apiKey) return;
+    if (c.host) host = c.host;
+    root = `projects/${c.projectId}/databases/(default)/documents`; key = c.apiKey;
+  } catch { return; }
+  // 測驗進行中重新整理時，沿用開始測驗時的題庫，避免題目剛好被下架
+  const old = get(BANK);
+  if (old && LIVE.includes(get("reading-mock-v2")?.step)) return useBank(old);
+  try {
+    const qs = JSON.parse((await call("/site/bank", null, 5000)).fields.json.stringValue);
+    useBank(qs);
+    try { localStorage.setItem(BANK, JSON.stringify(qs)); } catch {}
+  } catch (e) { if (e.status !== 404) useBank(old); }
+}
+
+const newId = () => { const S = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"; let s = ""; while (s.length < 20) { const [b] = crypto.getRandomValues(new Uint8Array(1)); if (b < 248) s += S[b % 62]; } return s; };
+// 一筆評價和該題的人數、總分一起寫入，任何一邊不成立就都不寫
+function rate(q, score, why) {
+  const id = newId(), n = String(score);
+  return call(":commit", { writes: [
+    { update: { name: `${root}/ratings/${id}`, fields: { q: { stringValue: q }, score: { integerValue: n }, ...(why && score === 1 && { why: { stringValue: why } }) } },
+      updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }], currentDocument: { exists: false } },
+    { update: { name: `${root}/stats/${q}`, fields: { last: { stringValue: id } } }, updateMask: { fieldPaths: ["last"] },
+      updateTransforms: [{ fieldPath: "n", increment: { integerValue: "1" } }, { fieldPath: "s", increment: { integerValue: n } }] },
+  ] });
+}
+// 回傳 { 題目代號: "3.7" }，沒有評價的題目不會出現
+async function averages(ids) {
+  const rows = await call(":batchGet", { documents: [...new Set(ids)].map((id) => `${root}/stats/${id}`) });
+  return Object.fromEntries(rows.filter((r) => r.found).map(({ found: { name, fields: f } }) => [name.split("/").pop(), (+f.s.integerValue / +f.n.integerValue).toFixed(1)]));
+}
+return { start, rate, averages, get on() { return !!root; } };
+})();
+// 題庫準備好才啟動畫面
+Cloud.start().finally(() => { const s = document.createElement("script"); s.src = "app.js"; document.body.append(s); });

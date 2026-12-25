@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>審題後台</title>
+<base href="../">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="admin/admin.css">
+</head>
+<body>
+<header id="top"><div><strong>審題後台</strong><span id="count" role="status">載入中</span></div>
+<div class="btns"><button id="in">匯入題目檔</button><button id="out">更新網站題庫</button><button id="exit">登出</button></div></header>
+<main class="admin">
+  <aside><div class="filters"><label>狀態 <select id="fs"><option value="pending">待審</option><option value="approved">使用中</option><option value="rejected">退回</option><option value="removed">已下架</option><option value="">全部</option></select></label>
+    <label>難度 <select id="fl"><option value="">全部</option><option value="basic">一般</option><option value="hard">困難</option><option value="complex">複雜</option></select></label></div>
+    <div class="filters"><label>排序 <select id="fo"><option value="">題目代號</option><option value="low">評價由低到高</option></select></label></div>
+    <label class="find">搜尋<input id="fq" type="search" autocomplete="off"></label>
+    <ul id="list"></ul></aside>
+  <section id="one"><p class="wait">載入中</p></section>
+</main>
+<dialog id="dlg"><h2>更新網站題庫</h2><p id="dsay"></p>
+  <p class="btns"><button id="pub">更新學生網站</button><button id="dl">下載題庫檔</button><button id="dx">關閉</button></p><p id="dmsg" role="status"></p></dialog>
+<dialog id="idlg"><h2>匯入題目檔</h2><p class="btns"><label class="file">選擇檔案<input id="ifile" type="file" accept=".json,application/json"></label></p>
+  <p id="isay" role="status"></p><ul id="ibad"></ul>
+  <p class="btns"><button id="igo" disabled>開始匯入</button><button id="ix">關閉</button></p></dialog>
+<script src="questions.js"></script>
+<script src="runner.js"></script>
+<script type="module" src="admin/admin.js"></script>
+</body>
+</html>
