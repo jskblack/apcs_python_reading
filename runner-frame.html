@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>直譯器執行環境</title>
+</head>
+<body>
+<script>
+// 學生和題目的 Python 都在這個隔離的框裡執行（runner.js 用 sandbox 開啟），讀不到網站、作答紀錄和後台登入
+{
+const page = window.parent;
+// 先用網站自己的 pyodide 資料夾，沒有時才用 CDN。直接點開檔案（file://）只能用 CDN
+const SOURCES = [...(/^http/.test(location.protocol) ? [new URL("pyodide/", location.href).href] : []), "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/", "https://cdn.jsdelivr.net/npm/pyodide@0.28.3/"];
+const policy = (text) => { const m = document.createElement("meta"); m.httpEquiv = "Content-Security-Policy"; m.content = text; document.head.append(m); };
+const addScript = (src) => new Promise((ok, no) => {
+  const s = document.createElement("script");
+  s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error("載入失敗")); };
+  document.head.append(s);
+});
+const send = (m) => page.postMessage(m, "*");
+let run;
+async function load(harness) {
+  policy(`default-src 'none'; script-src ${SOURCES.join(" ")} 'unsafe-eval' 'wasm-unsafe-eval'; connect-src ${SOURCES.join(" ")}`);
+  let last;
+  for (const url of SOURCES) {
+    try {
+      await addScript(url + "pyodide.js");
+      const py = await window.loadPyodide({ indexURL: url });
+      py.runPython(harness);
+      run = py.globals.get("_mock_run");
+      policy("connect-src 'none'"); // Python 載入完就不再連網
+      return;
+    } catch (e) { last = e; }
+  }
+  throw last;
+}
+window.addEventListener("message", async ({ source, data }) => {
+  if (source !== page || !data) return;
+  if (data.harness) { try { await load(data.harness); send({ ready: true }); } catch { send({ ready: false }); } return; }
+  try { send({ id: data.id, json: run(data.code, data.stdin, data.want) }); } catch { send({ id: data.id }); }
+});
+send({ hello: true });
+}
+</script>
+</body>
+</html>
