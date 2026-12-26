@@ -19,29 +19,38 @@ service cloud.firestore {
       allow write: if admin();
     }
 
-    // 每一筆評價：匿名送出，送出後只有後台能讀，不能修改
+    // 更新通知：所有人只能讀已發布的，草稿和下架的只有後台看得到
+    match /notices/{id} {
+      allow read: if resource.data.on == true || admin();
+      allow write: if admin();
+    }
+
+    // 每一筆評價：匿名送出，低於 2 分必須附原因。送出後只有後台能讀、修改和隱藏
     match /ratings/{id} {
-      allow read, delete: if admin();
+      allow read, update, delete: if admin();
       allow create: if id.matches('^[A-Za-z0-9]{20}$')
         && request.resource.data.keys().hasOnly(['q', 'score', 'why', 'at'])
         && request.resource.data.keys().hasAll(['q', 'score', 'at'])
         && request.resource.data.q is string && request.resource.data.q.matches('^[A-Za-z0-9_-]{1,40}$')
         && request.resource.data.score is int && request.resource.data.score >= 1 && request.resource.data.score <= 5
-        && (!('why' in request.resource.data) || (request.resource.data.score == 1
-          && request.resource.data.why is string && request.resource.data.why.size() <= 300))
+        && (request.resource.data.score >= 2 ? !('why' in request.resource.data)
+          : ('why' in request.resource.data && request.resource.data.why is string
+          && request.resource.data.why.trim().size() > 0 && request.resource.data.why.size() <= 300))
         && request.resource.data.at == request.time
         && getAfter(/databases/$(db)/documents/stats/$(request.resource.data.q)).data.last == id;
     }
 
-    // 每題的評價人數 n 和總分 s：所有人能讀，只能跟著一筆新評價一起加上去
+    // 每題的評價人數 n 和總分 s，off 是整題隱藏：所有人能讀，學生只能跟著一筆新評價一起加上去
     match /stats/{q} {
       allow read: if true;
-      allow create: if counted(q, 0, 0);
-      allow update: if counted(q, resource.data.n, resource.data.s);
+      allow write: if admin();
+      allow create: if request.resource.data.keys().hasOnly(['n', 's', 'last']) && counted(q, 0, 0);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n', 's', 'last'])
+        && counted(q, resource.data.n, resource.data.s);
       function counted(q, n, s) {
         let now = request.resource.data;
         let path = /databases/$(db)/documents/ratings/$(now.last);
-        return now.keys().hasOnly(['n', 's', 'last']) && now.last is string
+        return now.last is string
           && !exists(path) && existsAfter(path)
           && getAfter(path).data.q == q
           && now.n == n + 1 && now.s == s + getAfter(path).data.score;

@@ -12,3 +12,5 @@ const EXAM = { count: 30, minutes: 90 };
 const EARLY = { after: 30, before: 10 };
 // 參考級分：分數達到左邊的數字，就是右邊的級分
 const GRADES = [[90, 5], [70, 4], [50, 3], [30, 2], [0, 1]];
+// 練習時每看幾題要輸入一次驗證碼，0 是不用
+const GATE = 20;

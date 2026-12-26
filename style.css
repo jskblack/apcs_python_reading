@@ -10,6 +10,16 @@ nav{display:flex;gap:2px}
 nav button{white-space:nowrap;border:0;background:none;padding:6px 16px;border-radius:3px}
 nav button:hover:not(:disabled){background:#cfe8f1}
 nav [aria-current]{background:#fff;font-weight:700}
+#news{position:relative;margin-left:8px;border:1px solid #6fa9bd;background:#e4f3f8}
+#news i{position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;background:#c8102e;border:2px solid var(--bar)}
+dialog{max-width:560px;width:calc(100% - 32px);border:1px solid #9aa5aa;border-radius:4px;padding:22px 24px;color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.35)}
+dialog h2{margin-bottom:8px}dialog .btns{margin-top:16px}
+#newslist{max-height:60vh;overflow:auto}
+.news{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.news h3{margin:4px 0 2px;font-size:17px}.news p{white-space:pre-wrap}
+.kind{font-size:14px;padding:1px 10px;border-radius:3px;background:#dcf1e4}.kind.new{background:#e4f3f8}.kind.main{background:#fff3b8}
+.news time{font-size:14px;margin-left:10px;font-variant-numeric:tabular-nums}
 main{flex:1;overflow:auto;outline:none;display:flex;flex-direction:column}
 footer{background:var(--bar);padding:3px 12px;font-size:13px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;font-variant-numeric:tabular-nums}
 footer b{font-weight:400}#clock{margin-left:auto}
@@ -132,6 +142,9 @@ button.link:hover:not(:disabled){background:none}
 .two{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .two>section{padding:18px 20px 32px}
 .two>section+section{border-left:1px solid var(--line)}
+.gate h2{margin-bottom:12px}.gate canvas{display:block;width:240px;height:80px;max-width:100%;border:1px solid #9aa5aa;border-radius:3px}
+.gate label{display:block;margin:12px 0 0}.gate input{display:block;width:240px;max-width:100%;min-height:44px;padding:4px 12px;border:1px solid #9aa5aa;border-radius:3px;background:#fff;font:20px/1.4 var(--mono);letter-spacing:.2em;text-transform:uppercase}
+.gate .err{text-align:left}.gate .pic{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .two.solo{grid-template-columns:minmax(0,820px);justify-content:center}.solo #tell{display:none}
 #tell h2+div{margin-top:8px}#tell .why{margin-bottom:22px}
 .btns{justify-content:flex-start}.btns.mid{justify-content:center}
@@ -183,7 +196,7 @@ button.link:hover:not(:disabled){background:none}
  .end button{padding-inline:12px}
 }
 @media(max-width:600px){
- .areas,.sgrid{grid-template-columns:minmax(0,1fr)}header{padding:8px 14px}nav button{padding:6px 12px}.two>section{padding:14px 16px 28px}
+ .areas,.sgrid{grid-template-columns:minmax(0,1fr)}header{padding:8px 14px}nav{flex:1 1 100%}nav button{padding:6px 10px}#news{margin-left:auto}#news span{display:none}.two>section{padding:14px 16px 28px}
  .past th:nth-child(4),.past td:nth-child(4){display:none}th,td{padding:7px 6px}
  .marks{grid-template-columns:repeat(5,minmax(0,1fr))}
  

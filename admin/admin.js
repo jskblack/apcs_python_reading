@@ -20,20 +20,43 @@ function counts() {
 // ---------- 評價 ----------
 const avg = (id) => (stats[id]?.n ? stats[id].s / stats[id].n : null);
 const day = (t) => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; };
+const when = (t) => { const d = new Date(t), p = (n) => String(n).padStart(2, "0"); return t ? `${day(t)} ${p(d.getHours())}:${p(d.getMinutes())}` : "沒有時間"; };
+const failed = (e) => (/permission-denied/.test(e?.code) ? "沒有權限，請更新 Firebase 的權限規則" : "儲存失敗，請重試");
 // 平均和人數一開始就有；各分數的人數和原因等打開題目時才讀
+let raw = "";
 async function rated(id) {
   const box = $("#rated"); if (!box) return;
-  if (!stats[id]?.n) { box.innerHTML = "<h2>學生評價</h2><p>沒有評價</p>"; return; }
-  const head = (n, a) => `<h2>學生評價</h2><p><b class="big">${a.toFixed(1)}</b>　${n} 人評價</p>`;
+  if (!stats[id]) { box.innerHTML = "<h2>學生評價</h2><p>沒有評價</p>"; return; }
+  const head = (n, a) => `<h2>學生評價</h2><p>${n ? `<b class="big">${a.toFixed(1)}</b>　` : ""}${n} 人評價${stats[id].off ? `　<span class="tag removed">學生看不到</span>` : ""}</p>`;
   box.innerHTML = head(stats[id].n, avg(id)) + `<p class="wait2">載入中</p>`;
   try {
-    const all = (details[id] ||= await db.ratings(id)); if (cur !== id || !box.isConnected || !all.length) return;
-    const sum = all.reduce((a, r) => a + r.score, 0), why = all.filter((r) => r.why);
-    stats[id] = { n: all.length, s: sum };
+    const every = (details[id] ||= await db.ratings(id)); if (cur !== id || !box.isConnected) return;
+    const all = every.filter((r) => !r.hidden), sum = all.reduce((a, r) => a + r.score, 0), why = all.filter((r) => r.why && r.score === 1);
+    stats[id] = { ...stats[id], n: all.length, s: sum }; list();
+    if (!every.length) { box.innerHTML = "<h2>學生評價</h2><p>沒有評價</p>"; return; }
     box.innerHTML = head(all.length, sum / all.length) + `<ul class="bars">${[5, 4, 3, 2, 1].map((k) => { const c = all.filter((r) => r.score === k).length; return `<li><span>${k} 分</span><i><u style="width:${(c * 100) / all.length}%"></u></i><span>${c} 人</span></li>`; }).join("")}</ul>
-      ${why.length ? `<h3>1 分的原因</h3><ul class="whys">${why.map((r) => `<li><p>${esc(r.why)}</p><small>${day(r.at)}</small></li>`).join("")}</ul>` : ""}`;
+      ${why.length ? `<h3>1 分的原因</h3><ul class="whys">${why.map((r) => `<li><p>${esc(r.why)}</p><small>${day(r.at)}</small></li>`).join("")}</ul>` : ""}
+      <p class="rbar"><button class="raw-btn" aria-expanded="${raw === id}">${raw === id ? "收起原始資料" : `顯示原始資料（${every.length}）`}</button><button class="off-btn">${stats[id].off ? "恢復這題評價" : "隱藏這題評價"}</button><span role="status" class="rsay"></span></p>${raw === id ? `<ul class="raws">${every.map((r, i) => rawRow(r, i)).join("")}</ul>` : ""}`;
+    box.querySelector(".raw-btn").onclick = () => { raw = raw === id ? "" : id; rated(id); };
+    const run = async (job, el) => { const bs = [...box.querySelectorAll("button")]; bs.forEach((b) => { b.disabled = true; }); el.textContent = "儲存中"; try { await job(); if (cur === id && box.isConnected) await rated(id); } catch (e) { bs.forEach((b) => { b.disabled = false; }); el.textContent = failed(e); } };
+    box.querySelector(".off-btn").onclick = () => run(async () => { const off = !stats[id].off; await db.showStats(id, !off); stats[id].off = off; }, box.querySelector(".rsay"));
+    box.querySelectorAll(".raws>li").forEach((li, i) => {
+      const r = every[i], save = (patch, el) => run(async () => { await db.saveRating(r.id, patch); delete details[id]; }, el);
+      li.querySelector(".hide").onclick = () => save({ hidden: !r.hidden }, li.querySelector(".top [role=status]"));
+      li.querySelector(".fix").onclick = (e) => {
+        if (li.querySelector("form")) return; e.target.disabled = true;
+        const f = document.createElement("form");
+        f.innerHTML = `<label>分數<select>${[1, 2, 3, 4, 5].map((n) => `<option>${n}</option>`).join("")}</select></label><label>原因<textarea rows="2" maxlength="300"></textarea></label><p class="btns"><button>儲存</button><button type="button">取消</button><span role="status"></span></p>`;
+        const [sel, txt, , no] = f.elements, say = f.querySelector("[role=status]"); sel.value = r.score; txt.value = r.why ?? "";
+        no.onclick = () => { f.remove(); e.target.disabled = false; };
+        f.onsubmit = (x) => { x.preventDefault(); const score = +sel.value, why = txt.value.trim(); if (score < 2 && !why) { say.textContent = "1 分要填原因"; return txt.focus(); } if (score === r.score && why === (r.why ?? "")) return no.onclick(); save({ score, why }, say); };
+        li.append(f); sel.focus();
+      };
+    });
   } catch { const w = box.querySelector(".wait2"); if (w) w.textContent = "評價內容載入失敗"; }
 }
+const rawRow = (r) => `<li class="${r.hidden ? "gone" : ""}"><div class="top"><b>${r.score} 分</b><span>${when(r.at)}</span>${r.hidden ? `<span class="tag removed">已隱藏</span>` : ""}<span role="status"></span><span class="btns"><button class="fix">編輯</button><button class="hide">${r.hidden ? "恢復" : "隱藏"}</button></span></div>${r.why ? `<p>${esc(r.why)}</p>` : ""}
+  ${r.old ? `<small>原始內容：${r.old.score} 分${r.old.why ? `，${esc(r.old.why)}` : ""}（${when(r.editedAt)} 修改）</small>` : ""}<small>編號 ${esc(r.id)}</small></li>`;
 const hit = ({ q }, w) => [q.id, q.topic, q.stem, q.source, q.code].join("\n").toLowerCase().includes(w);
 const shown = () => { const st = $("#fs").value, lv = $("#fl").value, w = $("#fq").value.trim().toLowerCase(); return order.filter((id) => (!st || rows[id].status === st) && (!lv || rows[id].q.level === lv) && (!w || hit(rows[id], w))).sort((a, b) => ($("#fo").value ? (avg(a) ?? 9) - (avg(b) ?? 9) : 0)); };
 // 題庫裡的題目平常不存進資料庫；修改或下架時才寫一筆，之後以那一筆為準
@@ -42,7 +65,7 @@ function list() {
   const ids = shown();
   $("#list").innerHTML = ids.length ? ids.map((id) => {
     const { q, status } = rows[id];
-    return `<li><button data-id="${esc(id)}" ${id === cur ? 'aria-current="true"' : ""}>${esc(id)}　${esc(q.topic || "無考點")}<small>${esc(LV[q.level] || "未分類")}，${esc(ST[status])}${q.group ? `，題組 ${esc(q.group)}` : ""}${stats[id]?.n ? `，評價 ${avg(id).toFixed(1)}（${stats[id].n} 人）` : ""}</small></button></li>`;
+    return `<li><button data-id="${esc(id)}" ${id === cur ? 'aria-current="true"' : ""}>${esc(id)}　${esc(q.topic || "無考點")}<small>${esc(LV[q.level] || "未分類")}，${esc(ST[status])}${q.group ? `，題組 ${esc(q.group)}` : ""}${stats[id]?.n ? `，評價 ${avg(id).toFixed(1)}（${stats[id].n} 人）${stats[id].off ? "，已隱藏" : ""}` : ""}</small></button></li>`;
   }).join("") : `<li><p>沒有符合的題目</p></li>`;
 }
 
@@ -215,7 +238,7 @@ $("#igo").onclick = async () => {
   isay(batch.length ? `已匯入 ${all - batch.length} 題，${batch.length} 題失敗，請重試` : `已匯入 ${all} 題`);
 };
 
-$("#out").onclick = () => { const b = build(); $("#dsay").textContent = `共 ${b.n} 題，新增 ${b.add} 題，修改 ${b.mod} 題，下架 ${b.off} 題`; $("#dmsg").textContent = ""; $("#pub").disabled = !b.n; $("#dlg").showModal(); };
+$("#out").onclick = () => { const b = build(); $("#dsay").textContent = `共 ${b.n} 題，新增 ${b.add} 題，修改 ${b.mod} 題，下架 ${b.off} 題`; $("#dmsg").textContent = ""; $("#tell").hidden = true; $("#pub").disabled = !b.n; $("#dlg").showModal(); };
 $("#dx").onclick = () => $("#dlg").close();
 $("#pub").onclick = async () => {
   const b = build(); $("#pub").disabled = true; $("#dmsg").textContent = "更新中";
@@ -223,6 +246,9 @@ $("#pub").onclick = async () => {
     await db.saveBank(b.all);
     QUESTIONS.splice(0, QUESTIONS.length, ...b.all); counts();
     $("#dmsg").textContent = `已更新，學生網站現在有 ${b.n} 題`;
+    const what = [[b.add, "新增"], [b.mod, "修改"], [b.off, "下架"]].filter((x) => x[0]).map(([n, t]) => `${t} ${n} 題`);
+    $("#tell").hidden = !what.length;
+    $("#tell").onclick = () => { $("#dlg").close(); $("#ndlg").showModal(); noteForm({ type: "bank", title: "題庫更新", body: `${what.join("，")}，題庫共 ${b.n} 題。` }); };
   } catch { $("#dmsg").textContent = "更新失敗，請重試"; $("#pub").disabled = false; }
 };
 $("#dl").onclick = () => {
@@ -231,11 +257,48 @@ $("#dl").onclick = () => {
   $("#dmsg").textContent = "已下載";
 };
 
+// ---------- 更新通知 ----------
+const KINDS = { bank: "題庫更新", new: "新功能", main: "重要消息" }, KEYS = ["type", "title", "body", "on", "at"];
+let writing = false;
+async function noteList(msg = "") {
+  const box = $("#nbox"); writing = false; box.innerHTML = "<p>載入中</p>";
+  let all;
+  try { all = await db.notices(); } catch (e) { box.innerHTML = `<p role="alert">${/permission-denied/.test(e?.code) ? "沒有權限，請更新 Firebase 的權限規則" : "載入失敗"}</p><p class="btns"><button>關閉</button></p>`; box.querySelector("button").onclick = () => $("#ndlg").close(); return; }
+  box.innerHTML = `<p class="btns"><button id="nadd">新增通知</button><button id="nx">關閉</button></p><p id="nmsg" role="status">${esc(msg)}</p>${all.length ? `<ul>${all.map((r) => `<li><span class="tag ${r.on ? "approved" : "removed"}">${r.on ? "已發布" : r.at ? "已下架" : "草稿"}</span> <span class="tag">${KINDS[r.type] || KINDS.main}</span> ${r.at ? `<small>${when(r.at)} 發布</small>` : ""}<h3>${esc(r.title)}</h3>${r.body ? `<p>${esc(r.body)}</p>` : ""}
+    <p class="btns"><button class="n-edit">編輯</button><button class="n-on">${r.on ? "下架" : "發布"}</button><button class="n-del">刪除</button></p></li>`).join("")}</ul>` : "<p>沒有通知</p>"}`;
+  $("#nadd").onclick = () => noteForm({}); $("#nx").onclick = () => $("#ndlg").close();
+  const run = async (job, done) => { box.querySelectorAll("button").forEach((b) => { b.disabled = true; }); $("#nmsg").textContent = "儲存中"; try { await job(); await noteList(done); } catch (e) { box.querySelectorAll("button").forEach((b) => { b.disabled = false; }); $("#nmsg").textContent = failed(e); } };
+  box.querySelectorAll("li").forEach((li, i) => {
+    const r = all[i], on = (c, f) => { li.querySelector(c).onclick = f; };
+    on(".n-edit", () => noteForm(r));
+    on(".n-on", () => run(() => saveNote(r, { on: !r.on }), r.on ? "已下架" : "已發布"));
+    on(".n-del", (e) => { if (e.target.dataset.sure) return run(() => db.dropNotice(r.id), "已刪除"); e.target.dataset.sure = 1; e.target.textContent = "確定刪除"; });
+  });
+}
+// 每次發布都用當下的時間，學生的按鈕才會出現新通知的紅點
+const saveNote = (r, patch) => { const n = { type: "main", title: "", body: "", on: false, at: 0, ...r, ...patch }; if (n.on && !r.on) n.at = Date.now(); return db.saveNotice(r.id || null, { ...Object.fromEntries(KEYS.map((k) => [k, n[k]])), updatedAt: Date.now() }); };
+function noteForm(r) {
+  writing = true;
+  $("#nbox").innerHTML = `<form><label>類型<select id="n-type">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label><label>標題<input id="n-title" maxlength="60" autocomplete="off"></label><label>內容<textarea id="n-body" rows="6" maxlength="1000"></textarea></label>
+    <p class="btns">${r.on ? `<button value="keep">儲存</button>` : `<button value="on">發布</button><button value="keep">${r.at ? "只儲存" : "存成草稿"}</button>`}<button type="button" id="nback">取消</button></p><p id="nmsg" role="status"></p></form>`;
+  $("#n-type").value = r.type || "bank"; $("#n-title").value = r.title || ""; $("#n-body").value = r.body || ""; $("#n-title").focus();
+  $("#nback").onclick = () => noteList();
+  $("#nbox form").onsubmit = async (e) => {
+    e.preventDefault();
+    const title = $("#n-title").value.trim(), on = r.on || e.submitter?.value !== "keep"; if (!title) { $("#nmsg").textContent = "尚未填寫標題"; return $("#n-title").focus(); }
+    const bs = [...e.target.elements], patch = { type: $("#n-type").value, title, body: $("#n-body").value.trim(), on };
+    bs.forEach((b) => { b.disabled = true; }); $("#nmsg").textContent = "儲存中";
+    try { await saveNote(r, patch); await noteList(on && !r.on ? "已發布" : "已儲存"); } catch (x) { bs.forEach((b) => { b.disabled = false; }); $("#nmsg").textContent = failed(x); }
+  };
+}
+$("#talk").onclick = () => { $("#ndlg").showModal(); noteList(); };
+$("#ndlg").addEventListener("cancel", (e) => { if (writing) e.preventDefault(); });
+
 $("#list").onclick = (e) => { const b = e.target.closest("[data-id]"); if (!b || busy) return; if (edit) { $("#msg").textContent = "修改尚未儲存"; return; } show(b.dataset.id); };
 $("#fs").onchange = $("#fl").onchange = $("#fo").onchange = $("#fq").oninput = () => { list(); if (!edit && !shown().includes(cur)) show(shown()[0] ?? null); };
 
 // ---------- 登入與載入 ----------
-const shut = (on) => { $(".admin").classList.toggle("shut", on); ["#in", "#out", "#exit"].forEach((k) => { $(k).hidden = on; }); if (on) $("#count").textContent = ""; };
+const shut = (on) => { $(".admin").classList.toggle("shut", on); ["#in", "#out", "#talk", "#exit"].forEach((k) => { $(k).hidden = on; }); if (on) $("#count").textContent = ""; };
 function gate(text, label, act) {
   shut(true); wait(text);
   if (!label) return;
@@ -256,7 +319,7 @@ async function load() {
   }
 }
 $("#exit").onclick = () => { if (edit) { $("#msg").textContent = "修改尚未儲存"; return; } db.logout(); };
-window.onbeforeunload = (e) => { if (edit || importing) e.preventDefault(); };
+window.onbeforeunload = (e) => { if (edit || importing || writing) e.preventDefault(); };
 shut(true);
 let user;
 const enter = (u) => { user = u; if (db) u ? load() : gate("審題後台", "使用 Google 帳號登入", () => db.login()); };

@@ -9,9 +9,10 @@
 </head>
 <body>
 <header id="top"><strong>程式識讀模擬測驗</strong>
-<nav id="nav" aria-label="主選單"><button data-go="home">首頁</button><button data-go="practice">練習</button><button data-go="test">測驗</button><button data-go="review">複習</button></nav></header>
+<nav id="nav" aria-label="主選單"><button data-go="home">首頁</button><button data-go="practice">練習</button><button data-go="test">測驗</button><button data-go="review">複習</button><button id="news" aria-haspopup="dialog" hidden><span>更新</span>通知<i hidden></i></button></nav></header>
 <main id="view" tabindex="-1"><p class="wait">載入中</p></main>
 <footer id="bar"><span id="who"><i></i><b></b></span><span id="clock"></span></footer>
+<dialog id="newsbox" aria-labelledby="newsname"><h2 id="newsname">更新通知</h2><div id="newslist"></div><p class="btns"><button id="newsx">關閉</button></p></dialog>
 <script src="settings.js"></script>
 <script src="questions.js"></script>
 <script src="record.js"></script>

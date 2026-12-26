@@ -2,7 +2,7 @@
 const $ = (s) => document.querySelector(s), view = $("#view");
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const pad = (n) => String(n).padStart(2, "0");
-const L = "ABCDE", KEY = "reading-mock-v2", PAST = "reading-mock-past", DONE = "reading-mock-practice";
+const L = "ABCDE", KEY = "reading-mock-v2", PAST = "reading-mock-past", DONE = "reading-mock-practice", SEEN = "reading-mock-news";
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
@@ -64,6 +64,43 @@ const score = (avg, id) => (avg[id] ? `評價 ${avg[id]}` : "");
 const mountRunner = (el, q) => Runner.mount(el, { code: q.run || q.code, stdin: q.input || "" });
 const levelCards = (name, list, now, extra) => list.map((l) => `<label><input type="radio" name="${name}" value="${l.id}" ${l.id === now ? "checked" : ""}><b>${esc(l.name)}</b><small>${extra(l)}</small></label>`).join("");
 
+// ---------- 練習的驗證碼 ----------
+// 每看幾題要輸入一次，題數在 settings.js 的 GATE。這是擋自動點網頁的程式用的，題庫檔案本身仍然是公開的
+const EVERY = typeof GATE === "number" ? GATE : 20;
+const gate = {
+  left: +(() => { try { return sessionStorage.getItem("reading-mock-gate"); } catch { return 0; } })() || 0, open: new Set(),
+  set(n) { this.left = n; try { sessionStorage.setItem("reading-mock-gate", n); } catch {} },
+  // 回傳 true 表示可以看這一題
+  pass(id) { if (!EVERY || this.open.has(id)) return true; if (this.left < 1) return false; this.open.add(id); this.set(this.left - 1); return true; },
+};
+const rnd = (a, b) => a + Math.random() * (b - a);
+function paint(cv) {
+  const abc = "ACDEFGHJKLMNPQRTUVWXY34679", c = cv.getContext("2d"), W = cv.width, H = cv.height, ink = () => `hsl(${rnd(0, 360)} 60% ${rnd(22, 40)}%)`;
+  const code = [...crypto.getRandomValues(new Uint32Array(5))].map((x) => abc[x % abc.length]).join("");
+  c.fillStyle = "#f3f4f5"; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 90; i++) { c.fillStyle = `hsl(${rnd(0, 360)} 40% ${rnd(55, 80)}%)`; c.fillRect(rnd(0, W), rnd(0, H), rnd(2, 5), rnd(2, 5)); }
+  c.textAlign = "center"; c.textBaseline = "middle";
+  [...code].forEach((ch, i) => { c.save(); c.translate(W * (0.13 + i * 0.185) + rnd(-6, 6), H / 2 + rnd(-14, 14)); c.rotate(rnd(-0.4, 0.4)); c.transform(1, rnd(-0.15, 0.15), rnd(-0.25, 0.25), 1, 0, 0); c.font = `700 ${rnd(72, 92)}px ${["Georgia, serif", "Verdana, sans-serif", "Consolas, monospace"][Math.floor(rnd(0, 3))]}`; c.fillStyle = ink(); c.fillText(ch, 0, 0); c.restore(); });
+  for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(0, rnd(0, H)); c.bezierCurveTo(W * 0.3, rnd(0, H), W * 0.7, rnd(0, H), W, rnd(0, H)); c.strokeStyle = ink(); c.lineWidth = rnd(2, 4); c.stroke(); }
+  return code;
+}
+function askCode(box, next) {
+  box.innerHTML = `<form class="gate"><h2>驗證碼</h2><div class="pic"><canvas width="480" height="160" role="img" aria-label="驗證碼圖片"></canvas><button type="button" class="swap">換一張</button></div>
+    <label>圖中的 5 個英文字母或數字<input maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><p class="err" role="alert"></p><p class="btns"><button>確定</button></p></form>`;
+  const f = box.firstChild, inp = f.querySelector("input"), cv = f.querySelector("canvas"), err = f.querySelector(".err");
+  let code = paint(cv);
+  const swap = () => { code = paint(cv); inp.value = ""; inp.focus(); };
+  f.querySelector(".swap").onclick = () => { err.textContent = ""; swap(); };
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const v = inp.value.normalize("NFKC").replace(/\s/g, "").toUpperCase();
+    if (!v) return inp.focus();
+    if (v !== code) { err.textContent = "驗證碼錯誤"; return swap(); }
+    gate.set(EVERY); next();
+  };
+  inp.focus({ preventScroll: true });
+}
+
 const screens = {
   home() {
     view.innerHTML = `<div class="page"><div class="areas">
@@ -107,6 +144,7 @@ const screens = {
       $("#jump").innerHTML = D.qs.map((x, i) => `<option value="${i}">第${i + 1}題${D.ans[x] ? (D.ans[x] === byId[x].answer ? "　答對" : D.ans[x] === "-" ? "　看過" : "　答錯") : ""}</option>`).join("");
       $(".two").classList.toggle("solo", !a);
       $("#jump").value = D.at; $("#prev").disabled = D.at === 0; $("#next").textContent = D.at === n - 1 ? "完成練習" : "下一題";
+      if (!D.review && !gate.pass(id)) { $(".two").classList.add("solo"); $("#tell").innerHTML = ""; askCode($("#ask"), show); if (top) view.scrollTop = 0; return keep(); }
       if (a) {
         $("#ask").innerHTML = groupNote(D.qs, D.at) + body(q) + marked(q, a) + `<p class="btns"><button id="redo">重做這題</button></p>`;
         $("#tell").innerHTML = `<h2 class="${a === q.answer ? "ok" : "no"}">${a === q.answer ? "答對了" : a === "-" ? `正確答案是 (${q.answer})` : `答錯了，正確答案是 (${q.answer})`}<span class="avg">${score(avg, id)}</span></h2><div class="why">${explain(q)}</div><h2>Python 直譯器</h2><div id="run"></div>`;
@@ -140,7 +178,7 @@ const screens = {
       <div class="tiles">${D.qs.map((id, i) => `<button class="${st(id)}" data-i="${i}">${i + 1}<small>${{ good: "對", bad: "錯", seen: "看過" }[st(id)] || "未做"}</small></button>`).join("")}</div>
       <p class="btns go"><button id="rewrong" ${count("bad") + count("seen") ? "" : "disabled"}>重練答錯和看過的題目</button><button data-go="practice">其他題本</button></p></div>`;
     view.querySelectorAll("[data-i]").forEach((b) => { b.onclick = () => { D.at = +b.dataset.i; go("drill"); }; });
-    $("#rewrong").onclick = () => { S.drill = { title: D.title.replace(/（重練）$/, "") + "（重練）", qs: D.qs.filter((id) => ["bad", "seen"].includes(st(id))), ans: {}, at: 0 }; go("drill"); };
+    $("#rewrong").onclick = () => { S.drill = { title: D.title.replace(/（重練）$/, "") + "（重練）", qs: D.qs.filter((id) => ["bad", "seen"].includes(st(id))), ans: {}, at: 0, review: D.review }; go("drill"); };
   },
 
   // ---------- 測驗 ----------
@@ -285,18 +323,19 @@ const screens = {
   },
 };
 
-// 測驗後的題目評價：1 到 5 分，選 1 分時可以填原因。送出後不能修改
+// 測驗後的題目評價：1 到 5 分，低於 2 分必須填原因。送出後不能修改
 function rating(d, R, i) {
   const f = d.querySelector(".rate"), tag = d.querySelector(".avg");
   if (R.rated?.[i]) { f.innerHTML = `<p role="status">已送出評價</p>`; return; }
   f.innerHTML = `<fieldset><legend>題目評價</legend><span>很差</span>${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="s" value="${n}">${n}</label>`).join("")}<span>很好</span></fieldset>
-    <label class="bad" hidden>原因（選填）<textarea rows="2" maxlength="300"></textarea></label>
+    <label class="bad" hidden>原因（必填）<textarea rows="2" maxlength="300" required></textarea></label>
     <p class="btns"><button disabled>送出評價</button><span role="status"></span></p>`;
   const why = f.querySelector("textarea"), btn = f.querySelector("button"), say = f.querySelector("[role=status]");
-  f.onchange = () => { btn.disabled = !f.elements.s.value; f.querySelector(".bad").hidden = f.elements.s.value !== "1"; };
+  const low = () => +f.elements.s.value < 2;
+  f.onchange = f.oninput = () => { const n = f.elements.s.value; f.querySelector(".bad").hidden = !n || !low(); why.required = !!n && low(); btn.disabled = !n || (low() && !why.value.trim()); };
   f.onsubmit = async (e) => {
     e.preventDefault();
-    const n = +f.elements.s.value; if (!n || btn.disabled) return;
+    const n = +f.elements.s.value; if (!n || btn.disabled || (low() && !why.value.trim())) return;
     const parts = [...f.elements]; parts.forEach((x) => { x.disabled = true; }); say.textContent = "送出中";
     try {
       await cloud.rate(R.qs[i], n, why.value.trim());
@@ -304,6 +343,24 @@ function rating(d, R, i) {
       tag.textContent = `已評 ${n}`; f.innerHTML = `<p role="status">已送出評價</p>`;
     } catch { parts.forEach((x) => { x.disabled = false; }); say.textContent = "送出失敗，請重試"; }
   };
+}
+
+// ---------- 更新通知 ----------
+const KINDS = { bank: "題庫更新", new: "新功能", main: "重要消息" };
+function news() {
+  if (!cloud.on || !cloud.notices || !$("#news")) return;
+  const btn = $("#news"), box = $("#newsbox"), list = $("#newslist"), dot = btn.querySelector("i"), one = (t) => { list.innerHTML = `<p>${t}</p>`; };
+  let rows = null;
+  const load = () => cloud.notices().then((r) => {
+    rows = r; dot.hidden = !r.some((x) => x.at > read(SEEN, 0)); btn.setAttribute("aria-label", dot.hidden ? "更新通知" : "更新通知，有新通知");
+    list.innerHTML = r.map((x) => `<article class="news"><span class="kind ${KINDS[x.type] ? x.type : "main"}">${KINDS[x.type] || KINDS.main}</span><time>${ymd(x.at)}</time><h3>${esc(x.title)}</h3>${x.body ? `<p>${esc(x.body)}</p>` : ""}</article>`).join("") || "<p>目前沒有通知</p>";
+  });
+  const seen = () => { if (rows?.length) save(SEEN, rows[0].at); dot.hidden = true; btn.setAttribute("aria-label", "更新通知"); };
+  btn.hidden = false;
+  load().catch(() => {});
+  btn.onclick = () => { box.showModal(); if (rows) return seen(); one("載入中"); load().then(seen, () => one("載入失敗，請稍後再試")); };
+  $("#newsx").onclick = () => box.close();
+  box.onclick = (e) => { if (e.target === box) box.close(); };
 }
 
 function grade(R) {
@@ -362,7 +419,7 @@ const AREA = { practice: "practice", drill: "practice", overview: "practice", te
 function draw() {
   const locked = ["exam", "confirm", "over"].includes(S.step);
   $("#top").hidden = S.step === "exam"; $("#nav").hidden = locked;
-  document.querySelectorAll("#nav button").forEach((b) => (AREA[S.step] === b.dataset.go ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  document.querySelectorAll("#nav [data-go]").forEach((b) => (AREA[S.step] === b.dataset.go ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   $("#who b").textContent = locked || S.step === "rules" || S.step === "login" ? `應測編號:${S.num}` : "";
   $("#who").hidden = !$("#who b").textContent;
   screens[S.step]();
@@ -378,7 +435,7 @@ function start(d) {
     if (S.drill) { const at = S.drill.qs[S.drill.at]; S.drill.qs = S.drill.qs.filter((i) => byId[i]); S.drill.at = Math.max(0, S.drill.qs.indexOf(at)); if (!S.drill.qs.length) S.drill = null; }
     if (S.qs.some((i) => !byId[i]) || (S.rec && S.rec.qs.some((i) => !byId[i]))) S = { ...fresh(), name: S.name, drill: S.drill };
   }
-  draw();
+  draw(); news();
   setInterval(tick, 500);
 }
 const hot = window.claude?.hot;
