@@ -1,8 +1,7 @@
 // 程式直譯器：在瀏覽器裡執行 Python（Pyodide）。第一次執行才下載，需要網路。
+// Python 在 runner-frame.html 裡執行，和網站隔離，這裡只負責畫面和傳遞程式碼、結果。
 // Runner.mount(元素, { code, stdin }) 會在該元素裡放一組編輯器、執行、逐步執行
 const Runner = (() => {
-// 先用網站自己的 pyodide 資料夾，沒有時才用 CDN。直接點開檔案（file://）只能用 CDN
-const SOURCES = [...(/^http/.test(document.baseURI) ? [new URL("pyodide/", document.baseURI).href] : []), "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/", "https://cdn.jsdelivr.net/npm/pyodide@0.28.3/"];
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // 執行學生程式的 Python 外殼：限制步數與輸出量，避免無窮迴圈卡住網頁；逐步執行時記下每一行的變數
@@ -74,29 +73,40 @@ def _mock_run(src, stdin, want):
     return json.dumps({'out': out.getvalue(), 'err': err, 'line': line, 'steps': steps, 'cut': state['cut']})
 `;
 
-let ready;
-const addScript = (src) => new Promise((ok, no) => {
-  const s = document.createElement("script");
-  s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error("載入失敗")); };
-  document.head.append(s);
+const LOAD = 90000, WAIT = 20000; // 載入和執行最多等幾毫秒
+let ready, frame;
+const drop = () => { frame?.remove(); frame = ready = null; };
+// 等框裡傳回符合條件的訊息
+const answer = (win, test, ms) => new Promise((ok, no) => {
+  const done = (f, v) => { clearTimeout(t); window.removeEventListener("message", on); f(v); };
+  const on = (e) => { if (e.source === win && e.data && test(e.data)) done(ok, e.data); }, t = setTimeout(() => done(no, new Error("timeout")), ms);
+  window.addEventListener("message", on);
 });
 function load() {
   return ready ||= (async () => {
-    let last;
-    for (const url of SOURCES) {
-      try {
-        await addScript(url + "pyodide.js");
-        const py = await window.loadPyodide({ indexURL: url });
-        py.runPython(HARNESS);
-        return py;
-      } catch (e) { last = e; }
-    }
-    throw last;
-  })().catch((e) => { ready = null; throw e; });
+    frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts"); // 不給 allow-same-origin，框裡就碰不到網站的資料
+    frame.hidden = true; frame.title = "直譯器執行環境"; frame.src = new URL("runner-frame.html", document.baseURI).href;
+    document.body.append(frame);
+    const win = frame.contentWindow;
+    await answer(win, (d) => d.hello, LOAD);
+    const up = answer(win, (d) => "ready" in d, LOAD);
+    win.postMessage({ harness: HARNESS }, "*");
+    if (!(await up).ready) throw new Error("載入失敗");
+    return win;
+  })().catch((e) => { drop(); throw e; });
 }
+let count = 0;
+// 結果來自隔離的框，內容不能信任：只取需要的欄位並轉成固定的型別
+const str = (v) => String(v ?? ""), num = (v) => Math.trunc(Number(v)) || 0, arr = (v) => (Array.isArray(v) ? v : []);
+const clean = (r) => ({ out: str(r.out), err: str(r.err), line: r.line == null ? null : num(r.line), cut: !!r.cut, steps: arr(r.steps).map((s) => ({ line: num(s?.line), ev: str(s?.ev), val: str(s?.val), out: num(s?.out), frames: arr(s?.frames).map((f) => [str(f?.[0]), arr(f?.[1]).map((x) => [str(x?.[0]), str(x?.[1])])]) })) });
 async function run(code, stdin, want) {
-  const py = await load(), f = py.globals.get("_mock_run");
-  try { return JSON.parse(f(code, stdin, want)); } finally { f.destroy(); }
+  const win = await load(), id = ++count, back = answer(win, (d) => d.id === id, WAIT);
+  win.postMessage({ id, code, stdin, want }, "*");
+  let d;
+  try { d = await back; } catch { drop(); return clean({ err: "執行超過 20 秒，已停止" }); }
+  if (typeof d.json !== "string") { drop(); throw new Error("執行失敗"); }
+  return clean(JSON.parse(d.json));
 }
 
 function mount(el, { code, stdin = "" }) {

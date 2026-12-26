@@ -11,7 +11,7 @@
 </head>
 <body>
 <header id="top"><div><strong>審題後台</strong><span id="count" role="status">載入中</span></div>
-<div class="btns"><button id="in">匯入題目檔</button><button id="out">更新網站題庫</button><button id="talk">更新通知</button><button id="exit">登出</button></div></header>
+<div class="btns"><button id="in">匯入題目檔</button><button id="out">更新網站題庫</button><button id="talk">更新通知</button><button id="bak">備份</button><button id="exit">登出</button></div></header>
 <main class="admin">
   <aside><div class="filters"><label>狀態 <select id="fs"><option value="pending">待審</option><option value="approved">使用中</option><option value="rejected">退回</option><option value="removed">已下架</option><option value="">全部</option></select></label>
     <label>難度 <select id="fl"><option value="">全部</option><option value="basic">一般</option><option value="hard">困難</option><option value="complex">複雜</option></select></label></div>
@@ -26,6 +26,8 @@
   <p id="isay" role="status"></p><ul id="ibad"></ul>
   <p class="btns"><button id="igo" disabled>開始匯入</button><button id="ix">關閉</button></p></dialog>
 <dialog id="ndlg"><h2>更新通知</h2><div id="nbox"></div></dialog>
+<dialog id="bdlg"><h2>備份</h2><p>題庫、審題資料、評價和通知</p><p class="btns"><button id="bget">下載備份</button><label class="file">從備份還原<input id="bfile" type="file" accept=".zip,.json,application/json,application/zip"></label><button id="bx">關閉</button></p>
+  <p id="bsay" role="status"></p><p class="btns" id="bask" hidden><button id="bgo">確定還原</button><button id="bno">取消</button></p></dialog>
 <script src="questions.js"></script>
 <script src="runner.js"></script>
 <script type="module" src="admin/admin.js"></script>

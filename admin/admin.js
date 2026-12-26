@@ -251,10 +251,56 @@ $("#pub").onclick = async () => {
     $("#tell").onclick = () => { $("#dlg").close(); $("#ndlg").showModal(); noteForm({ type: "bank", title: "題庫更新", body: `${what.join("，")}，題庫共 ${b.n} 題。` }); };
   } catch { $("#dmsg").textContent = "更新失敗，請重試"; $("#pub").disabled = false; }
 };
+const saveFile = (blob, name) => { const a = document.createElement("a"), url = URL.createObjectURL(blob); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000); };
 $("#dl").onclick = () => {
-  const a = document.createElement("a"), url = URL.createObjectURL(zip("questions.js", build().text));
-  a.href = url; a.download = "questions.zip"; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+  saveFile(zip("questions.js", build().text), "questions.zip");
   $("#dmsg").textContent = "已下載";
+};
+
+// ---------- 備份 ----------
+// 備份是一個 JSON（放在 zip 裡）：questions 是學生網站的題庫，review、ratings、stats、notices 是資料庫的內容
+const MARK = "apcs-reading-backup", bsay = (t) => { $("#bsay").textContent = t; }, bbusy = (on) => { restoring = on; ["#bget", "#bfile", "#bx", "#bgo", "#bno"].forEach((k) => { $(k).disabled = on; }); };
+let restoring = false, plan = null;
+$("#bak").onclick = () => { plan = null; $("#bask").hidden = true; $("#bfile").value = ""; bsay(""); $("#bdlg").showModal(); };
+$("#bx").onclick = () => $("#bdlg").close();
+$("#bdlg").addEventListener("cancel", (e) => { if (restoring) e.preventDefault(); });
+$("#bget").onclick = async () => {
+  bbusy(true); bsay("讀取中");
+  try {
+    const [review, bank, ratings, st, notices] = await Promise.all([db.reviews(), db.bank(), db.allRatings(), db.stats(), db.notices().catch(() => [])]);
+    const d = new Date(), p = (n) => String(n).padStart(2, "0"), name = `審題後台備份_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+    const questions = bank ?? QUESTIONS;
+    saveFile(zip(`${name}.json`, JSON.stringify({ kind: MARK, at: d.getTime(), questions, review, ratings, stats: st, notices }, null, 1)), `${name}.zip`);
+    bsay(`已下載：題庫 ${questions.length} 題，審題資料 ${review.length} 筆，評價 ${ratings.length} 筆，通知 ${notices.length} 則`);
+  } catch { bsay("備份失敗，請重試"); }
+  bbusy(false);
+};
+// 只讀本系統產生的 zip（一個檔案、不壓縮），解壓縮後的 .json 也可以
+async function unpack(file) {
+  const b = new Uint8Array(await file.arrayBuffer()), v = new DataView(b.buffer);
+  let part = b;
+  if (b.length > 30 && v.getUint32(0, true) === 0x04034b50) { if (v.getUint16(8, true) !== 0) throw 0; const at = 30 + v.getUint16(26, true) + v.getUint16(28, true); part = b.subarray(at, at + v.getUint32(18, true)); }
+  const d = JSON.parse(new TextDecoder().decode(part).replace(/^\ufeff/, "")), ok = (id) => /^[A-Za-z0-9_-]{1,40}$/.test(id);
+  if (d?.kind !== MARK || !Array.isArray(d.questions) || !d.questions.length || !Array.isArray(d.review) || !Array.isArray(d.notices)) throw 0;
+  if (d.questions.some((q) => !ok(q?.id) || !q.stem || !Array.isArray(q.options)) || d.review.some((r) => !ok(r?.id) || r.q?.id !== r.id) || d.notices.some((n) => !ok(n?.id))) throw 0;
+  return d;
+}
+$("#bfile").onchange = async (e) => {
+  const f = e.target.files[0]; plan = null; $("#bask").hidden = true; if (!f) return bsay("");
+  try { plan = await unpack(f); } catch { return bsay("這不是審題後台的備份檔"); }
+  bsay(`${when(plan.at)} 的備份：題庫 ${plan.questions.length} 題，審題資料 ${plan.review.length} 筆，通知 ${plan.notices.length} 則\n學生網站的題庫會換成這一份，同代號的審題資料和通知會蓋掉。評價不會還原。`);
+  $("#bask").hidden = false; $("#bno").focus();
+};
+$("#bno").onclick = () => { plan = null; $("#bask").hidden = true; $("#bfile").value = ""; bsay(""); };
+$("#bgo").onclick = async () => {
+  const jobs = [...plan.review.map(({ id, ...r }) => () => db.set(id, r)), ...plan.notices.map(({ id, ...n }) => () => db.saveNotice(id, n)), () => db.saveBank(plan.questions)], all = jobs.length;
+  bbusy(true);
+  try {
+    while (jobs.length > 1) { bsay(`還原中，${all - jobs.length} / ${all}`); await Promise.all(jobs.splice(0, Math.min(8, jobs.length - 1)).map((j) => j())); }
+    await jobs[0](); // 題庫最後才換，前面失敗時學生網站不受影響
+    $("#bdlg").close(); await load();
+  } catch (e) { bsay(/permission-denied/.test(e?.code) ? failed(e) : "還原沒有完成，請重試"); }
+  bbusy(false);
 };
 
 // ---------- 更新通知 ----------
@@ -278,7 +324,7 @@ async function noteList(msg = "") {
 // 每次發布都用當下的時間，學生的按鈕才會出現新通知的紅點
 const saveNote = (r, patch) => { const n = { type: "main", title: "", body: "", on: false, at: 0, ...r, ...patch }; if (n.on && !r.on) n.at = Date.now(); return db.saveNotice(r.id || null, { ...Object.fromEntries(KEYS.map((k) => [k, n[k]])), updatedAt: Date.now() }); };
 function noteForm(r) {
-  writing = true;
+  writing = r;
   $("#nbox").innerHTML = `<form><label>類型<select id="n-type">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label><label>標題<input id="n-title" maxlength="60" autocomplete="off"></label><label>內容<textarea id="n-body" rows="6" maxlength="1000"></textarea></label>
     <p class="btns">${r.on ? `<button value="keep">儲存</button>` : `<button value="on">發布</button><button value="keep">${r.at ? "只儲存" : "存成草稿"}</button>`}<button type="button" id="nback">取消</button></p><p id="nmsg" role="status"></p></form>`;
   $("#n-type").value = r.type || "bank"; $("#n-title").value = r.title || ""; $("#n-body").value = r.body || ""; $("#n-title").focus();
@@ -298,7 +344,7 @@ $("#list").onclick = (e) => { const b = e.target.closest("[data-id]"); if (!b ||
 $("#fs").onchange = $("#fl").onchange = $("#fo").onchange = $("#fq").oninput = () => { list(); if (!edit && !shown().includes(cur)) show(shown()[0] ?? null); };
 
 // ---------- 登入與載入 ----------
-const shut = (on) => { $(".admin").classList.toggle("shut", on); ["#in", "#out", "#talk", "#exit"].forEach((k) => { $(k).hidden = on; }); if (on) $("#count").textContent = ""; };
+const shut = (on) => { $(".admin").classList.toggle("shut", on); ["#in", "#out", "#talk", "#bak", "#exit"].forEach((k) => { $(k).hidden = on; }); if (on) $("#count").textContent = ""; };
 function gate(text, label, act) {
   shut(true); wait(text);
   if (!label) return;
@@ -319,8 +365,34 @@ async function load() {
   }
 }
 $("#exit").onclick = () => { if (edit) { $("#msg").textContent = "修改尚未儲存"; return; } db.logout(); };
-window.onbeforeunload = (e) => { if (edit || importing || writing) e.preventDefault(); };
+// 30 分鐘沒有操作就登出。寫到一半的內容先留在這個分頁，重新登入後接著寫
+const IDLE = 30 * 60000, STAMP = "admin-active";
+let kept = null;
+const touch = () => { try { sessionStorage.setItem(STAMP, Date.now()); } catch {} };
+const idle = () => { try { const t = +sessionStorage.getItem(STAMP); return !!t && Date.now() - t > IDLE; } catch { return false; } };
+async function rest() {
+  if (!user || importing || restoring || busy) return user && (importing || restoring || busy) ? touch() : undefined;
+  if (!idle()) return;
+  kept = { q: edit ? form() : null, note: writing ? { r: writing, type: $("#n-type").value, title: $("#n-title").value, body: $("#n-body").value } : null, memo: drafts };
+  edit = null; writing = false; ["#dlg", "#idlg", "#ndlg", "#bdlg"].forEach((k) => { if ($(k).open) $(k).close(); });
+  await db.logout();
+}
+// 登出後再登入，把剛才寫到一半的內容放回來
+function resume() {
+  const k = kept; kept = null; if (!k) return;
+  drafts = { ...k.memo, ...drafts };
+  if (k.q && rows[k.q.id]) { show(k.q.id); editor(k.q); }
+  if (k.note) { $("#ndlg").showModal(); noteForm(k.note.r); $("#n-type").value = k.note.type; $("#n-title").value = k.note.title; $("#n-body").value = k.note.body; }
+}
+let last = 0;
+["pointerdown", "keydown", "wheel", "touchstart"].forEach((k) => document.addEventListener(k, () => { if (user && !idle() && Date.now() - last > 5000) { last = Date.now(); touch(); } }, { passive: true, capture: true }));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) rest(); });
+setInterval(rest, 20000);
+window.onbeforeunload = (e) => { if (edit || importing || writing || restoring) e.preventDefault(); };
 shut(true);
 let user;
-const enter = (u) => { user = u; if (db) u ? load() : gate("審題後台", "使用 Google 帳號登入", () => db.login()); };
-connect(enter).then((c) => { if (!c) return gate("還沒設定 Firebase"); db = c; if (user !== undefined) enter(user); }, () => gate("載入失敗，請檢查網路後重新整理"));
+// 關掉很久的分頁被瀏覽器還原時，也當作閒置
+const enter = (u) => { user = u; if (!db) return; if (u && idle()) return rest(); if (u) { touch(); return load().then(resume); } const late = idle(); try { sessionStorage.removeItem(STAMP); } catch {} gate(late ? "閒置太久，已登出" : "審題後台", "使用 Google 帳號登入", () => db.login()); };
+// 放在別的網站的框裡時不啟動，避免有人蓋住畫面騙你按按鈕
+if (window.top !== window.self) gate("審題後台不能在其他網頁裡開啟");
+else connect(enter).then((c) => { if (!c) return gate("還沒設定 Firebase"); db = c; if (user !== undefined) enter(user); }, () => gate("載入失敗，請檢查網路後重新整理"));

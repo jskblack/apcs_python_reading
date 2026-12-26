@@ -1,6 +1,7 @@
 // 後台連線 Firebase：Google 登入、審題資料、題庫、評價和更新通知
 import { initializeApp } from "../firebase/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "../firebase/firebase-auth.js";
+import { getAuth, setPersistence, browserSessionPersistence, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "../firebase/firebase-auth.js";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "../firebase/firebase-app-check.js";
 import { initializeFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, runTransaction, query, where, serverTimestamp } from "../firebase/firebase-firestore-lite.js";
 
 export async function config() {
@@ -35,6 +36,8 @@ export function store(fs) {
       t.update(ref, { ...patch, ...("score" in patch && { editedAt: serverTimestamp(), ...(!a.old && { old: { score: a.score, why: a.why ?? "" } }) }) });
       t.set(st, { n: Math.max(0, n + k(b) - k(a)), s: Math.max(0, s + k(b) * b.score - k(a) * a.score) }, { merge: true });
     }),
+    // 備份用：所有評價的原始資料
+    allRatings: async () => (await all(collection(fs, "ratings"))).map(({ at, editedAt, ...r }) => ({ ...r, at: at?.toMillis() || 0, ...(editedAt && { editedAt: editedAt.toMillis() }) })),
     // 整題的評價要不要給學生看
     showStats: (q, on) => setDoc(doc(fs, "stats", q), { off: !on }, { merge: true }),
     notices: async () => (await all(collection(fs, "notices"))).sort((a, b) => (b.at || b.updatedAt) - (a.at || a.updatedAt)),
@@ -47,8 +50,12 @@ export function store(fs) {
 export async function connect(change) {
   const c = await config();
   if (!c) return null;
-  const app = initializeApp(c), auth = getAuth(app), fs = initializeFirestore(app, { ignoreUndefinedProperties: true });
+  const app = initializeApp(c);
+  if (c.appCheckKey) initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(c.appCheckKey), isTokenAutoRefreshEnabled: true });
+  const auth = getAuth(app), fs = initializeFirestore(app, { ignoreUndefinedProperties: true });
   auth.languageCode = "zh-TW";
+  // 登入只留在這個分頁，關掉就登出。之前長期保留的登入也會在這裡移掉
+  await setPersistence(auth, browserSessionPersistence);
   onAuthStateChanged(auth, change);
   return {
     ...store(fs),

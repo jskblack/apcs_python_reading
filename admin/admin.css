@@ -55,3 +55,4 @@ aside{display:flex;flex-direction:column;border-right:1px solid var(--line);over
 #ndlg{max-width:720px}#ndlg form{display:grid;gap:12px}#ndlg ul{list-style:none;margin:12px 0 0;padding:0;max-height:60vh;overflow:auto}
 #ndlg li{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}#ndlg li p{white-space:pre-wrap}#ndlg li h3{margin:6px 0 2px}#ndlg li .btns{margin-top:8px}#ndlg li button{min-height:36px;padding:4px 14px}
 #nmsg{min-height:1.6em;font-size:14px;margin-top:8px}
+#bsay{margin-top:12px;min-height:1.6em;white-space:pre-line}#bask{margin-top:8px}

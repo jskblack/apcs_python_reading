@@ -108,7 +108,7 @@ const screens = {
       <button data-go="test"><b>測驗</b><span>${EXAM.count} 題，${EXAM.minutes} 分鐘</span></button></div>
       <p class="more"><button data-go="review">複習作答紀錄</button></p>
       ${S.drill ? `<p class="note">${esc(S.drill.title)}，第 ${S.drill.at + 1} 題<button class="link" id="resume">繼續練習</button></p>` : ""}
-      <p class="note">非 APCS 官方網站。部分題目與解說取自吳邦一教授〈APCS Python 程式識讀 125 題〉。</p></div>`;
+      <p class="note">非 APCS 官方網站。部分題目與解說取自吳邦一教授〈APCS Python 程式識讀 125 題〉。</p>${cloud.guarded ? `<p class="note">本站使用 reCAPTCHA，適用 Google 的<a href="https://policies.google.com/privacy" target="_blank" rel="noopener">隱私權政策</a>和<a href="https://policies.google.com/terms" target="_blank" rel="noopener">服務條款</a>。</p>` : ""}</div>`;
     if (S.drill) $("#resume").onclick = () => go("drill");
   },
 
@@ -307,7 +307,8 @@ const screens = {
     view.innerHTML = `<div class="page"><h1>複習</h1>
       <p class="btns go"><label class="file">載入作答紀錄檔<input id="file" type="file" accept=".csv,text/csv"></label></p><p class="err" role="alert"></p>
       <section class="past"><h2>測驗紀錄</h2>${past.length ? `<table><thead><tr><th>交卷時間</th><th>題本</th><th>答對</th><th>分數</th><th></th></tr></thead><tbody>${past.slice(0, 30).map((p, i) => `
-        <tr><td>${esc(`${ymd(p.t)} ${hm(p.t)}`)}</td><td>${esc(p.book)}</td><td>${esc(p.ok)} / ${esc(p.n)}</td><td>${esc(p.score)}</td><td>${p.rec ? `<button data-p="${i}">打開</button>` : ""}</td></tr>`).join("")}</tbody></table>` : "<p>沒有測驗紀錄</p>"}</section></div>`;
+        <tr><td>${esc(`${ymd(p.t)} ${hm(p.t)}`)}</td><td>${esc(p.book)}</td><td>${esc(p.ok)} / ${esc(p.n)}</td><td>${esc(p.score)}</td><td>${p.rec ? `<button data-p="${i}">打開</button>` : ""}</td></tr>`).join("")}</tbody></table>` : "<p>沒有測驗紀錄</p>"}<div id="wipe"><p class="btns go"><button>清除紀錄</button></p></div></section></div>`;
+    wiper($("#wipe"));
     $("#file").onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
       try {
@@ -322,6 +323,17 @@ const screens = {
     }; });
   },
 };
+
+// 清除這台裝置上的測驗紀錄、練習進度和姓名，給公用電腦用
+function wiper(box) {
+  const first = box.innerHTML;
+  box.querySelector("button").onclick = () => {
+    box.innerHTML = `<p class="go">這台裝置上的測驗紀錄、練習進度和姓名都會清除，無法復原。</p><p class="btns go"><button class="sure">確定清除</button><button class="back">取消</button></p>`;
+    box.querySelector(".back").onclick = () => { box.innerHTML = first; wiper(box); };
+    box.querySelector(".sure").onclick = () => { [PAST, DONE, KEY].forEach((k) => { try { localStorage.removeItem(k); } catch {} }); S = fresh(); done = {}; go("review"); $("#wipe").innerHTML = `<p class="go" role="status">已清除</p>`; };
+    box.querySelector(".back").focus();
+  };
+}
 
 // 測驗後的題目評價：1 到 5 分，低於 2 分必須填原因。送出後不能修改
 function rating(d, R, i) {
@@ -428,6 +440,8 @@ function draw() {
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
 
 function start(d) {
+  // 題庫讀不到時不動學生的紀錄，等連線恢復再開
+  if (!QUESTIONS.length) { $("#nav").hidden = true; $("#who").hidden = true; view.innerHTML = `<div class="wait center"><p>題庫載入失敗</p><p class="go"><button>重新載入</button></p></div>`; view.querySelector("button").onclick = () => location.reload(); return; }
   const old = d?.step ? d : read(KEY, null);
   if (old && screens[old.step] && LEVELS.some((l) => l.id === old.level)) {
     S = { ...fresh(), ...old };
