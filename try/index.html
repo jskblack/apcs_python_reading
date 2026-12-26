@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>連線檢查</title><base href="../"><meta name="robots" content="noindex"></head>
+<body><pre id="o"></pre><script src="questions.js"></script><script type="module">
+const o = document.querySelector("#o"), say = (t) => { o.textContent += t + "\n"; };
+const text = (await (await fetch("firebase-config.js", { cache: "no-store" })).text()).replace(/^\s*\/\/.*$/gm, "");
+const c = Object.fromEntries([...text.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']*)["']/g)].map((m) => [m[1], m[2]]));
+const root = `https://firestore.googleapis.com/v1/projects/${c.projectId}/databases/(default)/documents`;
+let token = "";
+try {
+  const [a, k] = await Promise.all([import("../firebase/firebase-app.js"), import("../firebase/firebase-app-check.js")]);
+  const t0 = performance.now(), it = k.initializeAppCheck(a.initializeApp(c), { provider: new k.ReCaptchaEnterpriseProvider(c.appCheckKey), isTokenAutoRefreshEnabled: false });
+  token = (await k.getToken(it, true)).token;
+  const p = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+  say(`appcheck OK ${Math.round(performance.now() - t0)}ms ttl ${(p.exp - p.iat) / 60} min`);
+} catch (e) { say(`appcheck FAIL ${e.code} ${e.message}`); }
+const h = token ? { "X-Firebase-AppCheck": token } : {};
+const bank = await fetch(`${root}/site/bank`, { headers: h }); say(`bank ${bank.status}`);
+const qs = JSON.parse((await bank.json()).fields.json.stringValue), F = ["id", "level", "group", "topic", "stem", "figure", "code", "options", "answer", "explanation", "note", "source", "run", "input"];
+const norm = (l) => JSON.stringify([...l].sort((a, b) => (a.id < b.id ? -1 : 1)).map((q) => F.map((f) => q[f] || "")));
+say(`bank n ${qs.length} same ${norm(qs) === norm(QUESTIONS)}`);
+const q = await fetch(`${root}:runQuery`, { method: "POST", headers: { "Content-Type": "application/json", ...h }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "notices" }], where: { fieldFilter: { field: { fieldPath: "on" }, op: "EQUAL", value: { booleanValue: true } } }, limit: 5 } }) });
+say(`notices ${q.status}`); say("done");
+</script></body></html>
